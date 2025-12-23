@@ -1,9 +1,56 @@
 services:
-  # nginx:
-  #   build: /Users/amezioun/Desktop/inception/srcs/requirements/nginx
+  nginx:
+    build: ./requirements/nginx
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    volumes:
+      - wordpress_data:/var/www/html:ro
+    depends_on:
+      - wordpress
+    ports:
+      - 443:443
 
-  # mariadb:
-  #   build: /Users/amezioun/Desktop/inception/srcs/requirements/mariadb
+
+  mariadb:
+    build: ./requirements/mariadb
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    volumes:
+      - mariadbdb_data:/var/lib/mysql
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+
 
   wordpress:
-    build: /Users/amezioun/Desktop/inception/srcs/requirements/wordpress
+    build: ./requirements/wordpress
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    volumes:
+      - wordpress_data:/var/www/html
+    depends_on:
+      - mariadb
+    environment:
+      - WORDPRESS_DB_HOST=mariadb
+      - WORDPRESS_DB_NAME=${MYSQL_DATABASE}
+      - WORDPRESS_DB_USER=${MYSQL_USER}
+      - WORDPRESS_DB_PASSWORD=${MYSQL_PASSWORD}
+      - WP_ADMIN_USER=${WP_ADMIN_USER}
+      - WP_ADMIN_PASSWORD=${WP_ADMIN_PASSWORD}
+      - WP_USER=${WP_USER}
+      - WP_USER_PASSWORD=${WP_USER_PASSWORD}
+
+
+volumes:
+  mariadbdb_data:
+  wordpress_data:
+    # driver: local
+
+networks:
+  wordpress_network:
+    driver: bridge
