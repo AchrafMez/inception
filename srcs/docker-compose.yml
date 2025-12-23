@@ -1,0 +1,9 @@
+services:
+  # nginx:
+  #   build: /Users/amezioun/Desktop/inception/srcs/requirements/nginx
+
+  # mariadb:
+  #   build: /Users/amezioun/Desktop/inception/srcs/requirements/mariadb
+
+  wordpress:
+    build: /Users/amezioun/Desktop/inception/srcs/requirements/wordpress
