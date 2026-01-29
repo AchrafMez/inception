@@ -1,14 +1,22 @@
-all: up
+all: setup up
+
+setup:
+	mkdir -p /home/captain/data/mariadb
+	mkdir -p /home/captain/data/wordpress
 
 up:
-	docker-compose -f ./srcs/docker-compose.yml up --build -d
+	docker compose -f ./srcs/docker-compose.yml up --build -d
 
 down:
-	docker-compose -f ./srcs/docker-compose.yml down
+	docker compose -f ./srcs/docker-compose.yml down
+
+clean: down
+	sudo rm -rf /home/captain/data
 
 fclean: clean
 	docker system prune -af
+	docker volume rm -f srcs_mariadbdb_data srcs_wordpress_data 2>/dev/null || true
 
 re: fclean all
 
-.PHONY: all up down clean fclean re
+.PHONY: all setup up down clean fclean re

@@ -1,165 +1,125 @@
-# inception
+*This project has been created as part of the 42 curriculum by amezioun*
 
+---
 
-. what is docker:
+# Inception
 
-    before containers existed, if we want to run multiple apps on one server, we will got problems:
-        - Differenet dependencies: App A needs Python 3,8 and App needs Python 3.11
-        - Conflicts: both app want to use port 80 
-        - Isolation: iff App A crashes, it might affect App B
-        ...
+## Description
+This project aims to broaden the knowledge of system administration by using Docker. It involves setting up a complete infrastructure composed of different services (WordPress, MariaDB, NGINX, and others) within a virtual machine. The goal is to build a personal Docker implementation for a small-scale web infrastructure.
 
-    we gad a tradinal solution VMs:
+### Services Overview
+This infrastructure includes the following containerized services:
 
-    Physical Server
-    ├── Hardware (CPU, RAM, Disk)
-    ├── Host OS (Linux/Windows)
-    └── Hypervisor (VMware, VirtualBox)
-    ├── VM1 (Full OS + App)
-    ├── VM2 (Full OS + App)
-    └── VM3 (Full OS + App)
+#### Mandatory
+| Service | Description | Port |
+|---------|-------------|------|
+| **NGINX** | Reverse proxy with TLS (v1.2/v1.3) | 443 |
+| **WordPress** | CMS with PHP-FPM | 9000 (internal) |
+| **MariaDB** | Database | 3306 (internal) |
 
-    as you see here we have a problem on vms each vm includes a full OS on every App which mean wasted of resources + slow start ...
+#### Bonus
+| Service | Description | Port |
+|---------|-------------|------|
+| **Static Website** | Portfolio (no PHP) | 8000 |
+| **Adminer** | Database management UI | 8082 |
+| **Redis** | WordPress object cache | 6379 (internal) |
+| **FTP** | WordPress file access | 21 |
+| **Portainer** | Docker management UI | 9443 |
 
-    Docker's Solution: Containers:
-        what is Containers:
-        
+### Project Description & Design Choices
+This section explains the core design choices and technical differences relevant to this project.
 
-    Physical Server
-    ├── Hardware (CPU, RAM, Disk)
-    ├── Host OS (Linux Kernel)
-    ├── Docker Engine
-    └── Containers (share kernel)
-        ├── Container1 (App + dependencies only)
-        ├── Container2 (App + dependencies only)
-        └── Container3 (App + dependencies only)
-    
-    as we see here containers share the host OS kernel but are isolated from each other.
+#### Virtual Machines vs Docker
+*   **Virtual Machines (VM)**: Virtualize the hardware. Each VM runs a full OS (Kernel + User space) on top of a hypervisor. Behaving like a physical server, they are heavy and resource-intensive.
+*   **Docker Containers**: Virtualize the OS. Containers share the host's Linux kernel but have their own user space (libraries/binaries). They are lightweight, fast to start, and efficient compared to VMs.
 
-    
-. How Docker works - hardware and kernel level
+#### Secrets vs Environment Variables
+*   **Environment Variables**: Traditional way to pass config. However, they are often visible in plain text (e.g., via `docker inspect` or logs), which is insecure for passwords.
+*   **Docker Secrets**: A secure way to manage sensitive data. Secrets are encrypted at rest and mounted as files (usually in `/run/secrets/`) only in the containers that need them, preventing leakage in environment dumps.
 
-    - the linux kernel magic
-    docker uses three core Linux kernel features:
-        1. Namespaces (Isolation) : it makes each container think it's alone on the system.
+#### Docker Network vs Host Network
+*   **Host Network**: The container shares the host's networking namespace directly. It offers less isolation and can cause port conflicts easily.
+*   **Docker Network (Bridge)**: The default for Docker. It provides network isolation, allowing containers to communicate via internal DNS names (e.g., `wordpress` can ping `mariadb`) while only exposing specific ports to the outside world.
 
-            Types of Namespaces:
-            ┌─────────────────────────────────────────────────┐
-            │ PID Namespace  → Each container sees its own    │
-            │                  process tree (PID 1)           │
-            ├─────────────────────────────────────────────────┤
-            │ Network        → Each container has its own     │
-            │ Namespace        network stack, IP, ports       │
-            ├─────────────────────────────────────────────────┤
-            │ Mount          → Each container sees its own    │
-            │ Namespace        filesystem                     │
-            ├─────────────────────────────────────────────────┤
-            │ UTS Namespace  → Each container has its own     │
-            │                  hostname                       │
-            ├─────────────────────────────────────────────────┤
-            │ IPC Namespace  → Isolated inter-process comm    │
-            ├─────────────────────────────────────────────────┤
-            │ User Namespace → Map container users to host    │
-            │                  users differently              │
-            └─────────────────────────────────────────────────┘
+#### Docker Volumes vs Bind Mounts
+*   **Bind Mounts**: Maps a file or directory from the host machine to the container. Useful for development (hot reloading) but depends on the host's filesystem structure.
+*   **Docker Volumes**: Managed entirely by Docker (storage area). They are safer, portable, and easier to back up. For the database, volumes allow data persistence even if the container is destroyed.
 
-        for example when we use ps aux in our nginx container we only see nginx processes not mariaDB or other containers processes.
+---
 
-        2. control groups (resources limits): it limit how much hardware each container can use
+## Instructions
 
-        Container Resources:
-        ├── CPU: Limit to 2 cores, 50% usage
-        ├── Memory: Maximum 512MB RAM
-        ├── Disk I/O: Limit read/write speed
-        ├── Network: Bandwidth limits
-        └── PIDs: Max number of processes
+### Prerequisites
+*   OS: Linux (Recommended)
+*   Docker Engine & Docker Compose
+*   Make
 
-        it prevent one container from hogging all CPU/RAM and crashing others.
+### Installation
+1.  **Clone the repository**:
+    ```bash
+    git clone https://github.com/AchrafMez/inception
+    cd inception
+    ```
 
-. Union File System (Layes)
-    Docker images are built in layers:
+2.  **Configure Host**:
+    The project domain `amezioun.42.fr` must point to localhost.
+    ```bash
+    sudo vim /etc/hosts 
+    "127.0.0.1 amezioun.42.fr"
+    ```
 
+### Execution
+The project is controlled via the `Makefile`.
 
-    NGINX Image:
-    ┌──────────────────────────────────────┐  
-    │ Container Layer                      │ ← Read/Write Layer (your changes)
-    ├──────────────────────────────────────┤  
-    │ COPY nginx.conf                      │ ← Your config files
-    ├──────────────────────────────────────┤  
-    │ RUN openssl req -x509...             │ ← SSL certificate creation
-    ├──────────────────────────────────────┤  
-    │ FROM nginx:alpine                    │ ← Base layer (read-only)
-    └──────────────────────────────────────┘
-        ↓
-    Shared across all containers using nginx:alpine
+| Command | Description |
+|---------|-------------|
+| `make all` | Build images and start the network |
+| `make up` | Start the services in detached mode |
+| `make down` | Stop and remove containers and network |
+| `make clean` | Stop services and remove Docker data volumes |
+| `make fclean` | Full cleanup: removes containers, networks, volumes, and images |
+| `make re` | Rebuild everything from scratch (fclean + all) |
 
-    concepts:
-    . layers are read-only except the top container layer.
-    . multiple containers can share layers (saves space).
-    . changes in container are written to the top layer only
+To launch:
+```bash
+make all
+```
 
+Access the services:
+*   **WordPress**: https://amezioun.42.fr
+*   **Portainer**: https://localhost:9443
+*   **Adminer**: http://localhost:8082
 
-. Hardware perspective
+---
 
-    CPU:
-        Physical CPU Cores
-        ├── Core 1: Running Host OS kernel
-        ├── Core 2: Running NGINX container processes
-        ├── Core 3: Running MariaDB container processes
-        └── Core 4: Running WordPress container processes
+## Resources
 
-    note that the containers are not virtual CPUS they are just regular linuc processes with special isolation. the kernel schedules them like any other process.
+### Main References
+*   [Docker Documentation](https://docs.docker.com/) - Core containerization concepts.
+*   [Docker Compose Specification](https://docs.docker.com/compose/) - Multi-container orchestration.
+*   [NGINX Documentation](https://nginx.org/en/docs/) - Web server and reverse proxy configuration.
+*   [MariaDB Knowledge Base](https://mariadb.com/kb/en/) - Database setup.
+*   [WordPress Codex](https://codex.wordpress.org/) - CMS configuration.
 
-    RAM:
+### AI Usage
+AI tools were utilized during the development of this project for the following tasks:
+* **formatting**: Used to generate the initial structure of Markdown documentation and repetitive tasks.
 
-        Physical RAM (8GB example)
-        ├── Kernel: 500MB
-        ├── Docker Engine: 200MB
-        ├── NGINX Container: 50MB
-        ├── MariaDB Container: 512MB
-        ├── WordPress Container: 256MB
-        └── Available: 6.5GB
+* **Monitoring**: Used to monitor the project and provide good practices on the project's development.
 
-    Each container has its own memory space (thanks to namespaces), but its all physical RAM on the same machine.
+---
 
-    Disk:
-    Host Filesystem:
-    /
-    ├── var/lib/docker/              ← Docker's storage
-    │   ├── volumes/                 ← Your persistent data
-    │   │   ├── wordpress_db/        ← MariaDB data volume
-    │   │   └── wordpress_files/     ← WordPress files volume
-    │   ├── overlay2/                ← Container layers
-    │   └── containers/              ← Container metadata
-    └── home/your-login/data/        ← Volume mount point (Inception requirement)
-        ├── wordpress_db/
-        └── wordpress_files/
-
-
-
-. Docker architecture components:
-    the docker ecosystem:
-    ┌─────────────────────────────────────────────────┐
-    │                  Docker Client                  │  ← You type: docker run
-    │                  (docker CLI)                   │
-    └─────────────┬───────────────────────────────────┘
-                  │ REST API
-                  ↓
-    ┌─────────────────────────────────────────────────┐
-    │              Docker Daemon (dockerd)            │  ← Brain of Docker
-    │  ┌─────────────────────────────────────────┐    │
-    │  │         containerd                      │    │  ← Container runtime
-    │  │  ┌─────────────────────────────────┐    │    │
-    │  │  │      runc                       │    │    │  ← Low-level runtime
-    │  │  │  (creates namespace, cgroups)   │    │    │     (talks to kernel)
-    │  │  └─────────────────────────────────┘    │    │
-    │  └─────────────────────────────────────────┘    │
-    └─────────────────────────────────────────────────┘
-                  ↓
-    ┌─────────────────────────────────────────────────┐
-    │              Linux Kernel                       │
-    │  ├── Namespaces                                 │
-    │  ├── cgroups                                    │
-    │  └── Capabilities                               │
-    └─────────────────────────────────────────────────┘
-
+## Project Structure
+```
+inception/
+├── Makefile
+├── secrets/
+├── srcs/
+│   ├── docker-compose.yml
+│   ├── .env
+│   └── requirements/
+│       ├── nginx/
+│       ├── wordpress/
+│       ├── mariadb/
+│       └── bonus/
+```

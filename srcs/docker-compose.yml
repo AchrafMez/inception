@@ -1,6 +1,7 @@
 services:
   nginx:
     build: ./requirements/nginx
+    container_name: nginx
     restart: unless-stopped
     networks:
       - wordpress_network
@@ -11,23 +12,24 @@ services:
     ports:
       - 443:443
 
-
   mariadb:
     build: ./requirements/mariadb
+    container_name: mariadb
     restart: unless-stopped
     networks:
       - wordpress_network
     volumes:
       - mariadbdb_data:/var/lib/mysql
+    secrets:
+      - db_root_password
+      - db_password
     environment:
-      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
       - MYSQL_DATABASE=${MYSQL_DATABASE}
       - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-
 
   wordpress:
     build: ./requirements/wordpress
+    container_name: wordpress
     restart: unless-stopped
     networks:
       - wordpress_network
@@ -35,21 +37,100 @@ services:
       - wordpress_data:/var/www/html
     depends_on:
       - mariadb
+      - redis
+    secrets:
+      - db_password
+      - credentials
     environment:
       - WORDPRESS_DB_HOST=mariadb
       - WORDPRESS_DB_NAME=${MYSQL_DATABASE}
       - WORDPRESS_DB_USER=${MYSQL_USER}
-      - WORDPRESS_DB_PASSWORD=${MYSQL_PASSWORD}
       - WP_ADMIN_USER=${WP_ADMIN_USER}
-      - WP_ADMIN_PASSWORD=${WP_ADMIN_PASSWORD}
       - WP_USER=${WP_USER}
-      - WP_USER_PASSWORD=${WP_USER_PASSWORD}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
 
+  # Bonus: Static website (not PHP)
+  website:
+    build: ./requirements/bonus/website
+    container_name: website
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    ports:
+      - 8000:8080
+
+  # Bonus: Adminer (database management)
+  adminer:
+    build: ./requirements/bonus/adminer
+    container_name: adminer
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    depends_on:
+      - mariadb
+    ports:
+      - 8082:8081
+
+  # Bonus: Redis cache for WordPress
+  redis:
+    build: ./requirements/bonus/redis
+    container_name: redis
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+
+  # Bonus: FTP server for WordPress files
+  ftp:
+    build: ./requirements/bonus/ftp
+    container_name: ftp
+    restart: unless-stopped
+    networks:
+      - wordpress_network
+    volumes:
+      - wordpress_data:/var/www/html
+    secrets:
+      - ftp_credentials
+    ports:
+      - 21:21
+      - 21100-21110:21100-21110
+
+  # Bonus: Portainer (service of choice - Docker management UI)
+  portainer:
+    build: ./requirements/bonus/portainer
+    container_name: portainer
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - portainer_data:/data
+    ports:
+      - 9443:9443
+
+secrets:
+  db_root_password:
+    file: ../secrets/db_root_password.txt
+  db_password:
+    file: ../secrets/db_password.txt
+  credentials:
+    file: ../secrets/credentials.txt
+  ftp_credentials:
+    file: ../secrets/ftp_credentials.txt
 
 volumes:
   mariadbdb_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/amezioun/data/mariadb
   wordpress_data:
-    # driver: local
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/amezioun/data/wordpress
+  portainer_data:
+    driver: local
 
 networks:
   wordpress_network:

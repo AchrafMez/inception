@@ -1,1 +1,15 @@
-./srcs/.env
+#env and sec
+srcs/.env
+secrets/
+
+#l3olba
+*.log
+*.pid
+
+#genfiles
+.DS_Store
+
+#ides
+.idea/
+.vscode/
+design.md
