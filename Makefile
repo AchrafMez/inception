@@ -1,8 +1,8 @@
 all: setup up
 
 setup:
-	mkdir -p /home/captain/data/mariadb
-	mkdir -p /home/captain/data/wordpress
+	mkdir -p /home/amezioun/data/mariadb
+	mkdir -p /home/amezioun/data/wordpress
 
 up:
 	docker compose -f ./srcs/docker-compose.yml up --build -d
@@ -11,7 +11,7 @@ down:
 	docker compose -f ./srcs/docker-compose.yml down
 
 clean: down
-	sudo rm -rf /home/captain/data
+	sudo rm -rf /home/amezioun/data
 
 fclean: clean
 	docker system prune -af
